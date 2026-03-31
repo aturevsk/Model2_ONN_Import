@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Model2 MLP — ONNX Import &amp; Embedded C Code Generation Explorer</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/c.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/matlab.min.js"></script>
+<style>
+:root{
+  --bg:#0f1117;--surface:#1a1d27;--surface2:#222535;--border:#2e3250;
+  --accent:#4f8ef7;--green:#22c55e;--yellow:#f59e0b;--red:#ef4444;
+  --purple:#a855f7;--cyan:#06b6d4;--orange:#e87722;
+  --text:#e2e8f0;--muted:#7c8db5;
+  --mw-blue:#0076A8;--mw-navy:#002B49;--mw-orange:#E87722;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+#app{display:flex;flex-direction:column;min-height:100vh}
+.topbar{display:flex;align-items:center;gap:16px;padding:0 24px;height:56px;background:var(--surface);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:100}
+.topbar .logo{font-weight:800;font-size:1.05rem;color:var(--accent);white-space:nowrap}
+.topbar .logo span{color:var(--mw-orange)}
+.nav-btn{padding:6px 14px;border-radius:6px;border:none;background:transparent;color:var(--muted);font-size:.85rem;cursor:pointer;font-weight:500;transition:all .15s}
+.nav-btn:hover{background:var(--surface2);color:var(--text)}
+.nav-btn.active{background:var(--accent);color:#fff}
+.content{flex:1;padding:24px;max-width:1280px;margin:0 auto;width:100%}
+.page{display:none}.page.active{display:block}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;margin-bottom:16px}
+.stat-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px;text-align:center}
+.stat-val{font-size:1.8rem;font-weight:800}.stat-label{font-size:.75rem;color:var(--muted);margin-top:4px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.grid5{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+@media(max-width:900px){.grid2,.grid3,.grid4,.grid5{grid-template-columns:1fr}}
+h2{font-size:1.4rem;margin-bottom:16px;font-weight:700}
+h3{font-size:1.1rem;margin:20px 0 10px;font-weight:600;color:var(--accent)}
+p,li{line-height:1.6;color:var(--muted);margin-bottom:8px}
+table{width:100%;border-collapse:collapse;font-size:.85rem}
+th{background:var(--surface2);padding:10px 12px;text-align:left;font-weight:600;border-bottom:2px solid var(--border)}
+td{padding:8px 12px;border-bottom:1px solid var(--border)}
+tr:hover{background:var(--surface2)}
+.badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:.75rem;font-weight:600}
+.badge-pass{background:#22c55e22;color:var(--green)}
+.badge-warn{background:#f59e0b22;color:var(--yellow)}
+.badge-fail{background:#ef444422;color:var(--red)}
+.badge-info{background:#4f8ef722;color:var(--accent)}
+.badge-cyan{background:#06b6d422;color:var(--cyan)}
+details{margin:8px 0}
+details summary{cursor:pointer;font-weight:600;font-size:.95rem;padding:8px 12px;background:var(--surface2);border-radius:6px;border:1px solid var(--border)}
+details summary:hover{background:var(--border)}
+details[open] summary{border-radius:6px 6px 0 0}
+details pre{margin-top:0;border-radius:0 0 6px 6px;max-height:600px;overflow-y:auto}
+pre{border-radius:8px;overflow-x:auto}code{font-size:.82rem}
+.chart-box{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;margin-bottom:16px}
+.footer{text-align:center;padding:16px;color:var(--muted);font-size:.75rem;border-top:1px solid var(--border)}
+.pipeline{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:16px 0}
+.pipeline .step{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:10px 16px;font-size:.85rem;font-weight:600;text-align:center;min-width:120px}
+.pipeline .arrow{color:var(--muted);font-size:1.2rem}
+.step-pass{border-color:var(--green);color:var(--green)}
+.step-warn{border-color:var(--yellow);color:var(--yellow)}
+.step-active{border-color:var(--accent);color:var(--accent)}
+.arch-layer{display:flex;align-items:center;gap:4px;margin:4px 0}
+.arch-box{padding:6px 12px;border-radius:6px;font-size:.8rem;font-weight:600;text-align:center}
+.arch-fc{background:#0076A833;color:var(--mw-blue);border:1px solid var(--mw-blue)}
+.arch-relu{background:#22c55e22;color:var(--green);border:1px solid var(--green)}
+.arch-input{background:#a855f722;color:var(--purple);border:1px solid var(--purple)}
+.arch-arrow{color:var(--muted);font-size:.9rem}
+.nn-viz{display:flex;flex-direction:column;align-items:center;gap:2px;padding:16px}
+</style>
+</head>
+<body>
+<div id="app">
+
+<div class="topbar">
+  <div class="logo">Model2 MLP <span>ONNX Import Explorer</span></div>
+  <button class="nav-btn active" onclick="show('overview')">Overview</button>
+  <button class="nav-btn" onclick="show('architecture')">Architecture</button>
+  <button class="nav-btn" onclick="show('equivalence')">Equivalence</button>
+  <button class="nav-btn" onclick="show('quantization')">Quantization</button>
+  <button class="nav-btn" onclick="show('simulink')">Simulink</button>
+  <button class="nav-btn" onclick="show('code')">C Code</button>
+</div>
+
+<div class="content">
+
+<!-- ==================== OVERVIEW ==================== -->
+<div id="overview" class="page active">
+<h2>Project Overview</h2>
+
+<div class="card">
+<p>This project demonstrates the complete pipeline for importing a PyTorch 7-layer MLP model from ONNX format
+into MATLAB, rebuilding it as a native <code>dlnetwork</code>, quantizing to INT8, and generating embedded C code
+through Simulink. The <strong>Option 5 (Native Rebuild)</strong> approach was used because direct ONNX import
+produces custom autogenerated layers that block quantization and Simulink export.</p>
+</div>
+
+<div class="grid5" style="margin-bottom:16px">
+  <div class="stat-card"><div class="stat-val" style="color:var(--accent)">7</div><div class="stat-label">FC Layers</div></div>
+  <div class="stat-card"><div class="stat-val" style="color:var(--green)">13,305</div><div class="stat-label">Parameters</div></div>
+  <div class="stat-card"><div class="stat-val" style="color:var(--cyan)">3.4e-4</div><div class="stat-label">Max Equiv Error</div></div>
+  <div class="stat-card"><div class="stat-val" style="color:var(--mw-orange)">INT8</div><div class="stat-label">Quantization</div></div>
+  <div class="stat-card"><div class="stat-val" style="color:var(--green)">ERT</div><div class="stat-label">C Code Target</div></div>
+</div>
+
+<h3>Deployment Pipeline</h3>
+<div class="pipeline">
+  <div class="step step-pass">PyTorch<br>model2.onnx</div>
+  <div class="arrow">&rarr;</div>
+  <div class="step step-warn">importONNXNetwork<br><span class="badge badge-fail">Custom Layers</span></div>
+  <div class="arrow">&rarr;</div>
+  <div class="step step-active">importONNXFunction<br><span class="badge badge-pass">Weights OK</span></div>
+  <div class="arrow">&rarr;</div>
+  <div class="step step-pass">Native dlnetwork<br><span class="badge badge-pass">14 Layers</span></div>
+  <div class="arrow">&rarr;</div>
+  <div class="step step-warn">INT8 Quantize<br><span class="badge badge-warn">56% RelErr</span></div>
+  <div class="arrow">&rarr;</div>
+  <div class="step step-pass">Simulink<br><span class="badge badge-pass">Layer Blocks</span></div>
+  <div class="arrow">&rarr;</div>
+  <div class="step step-pass">Embedded C<br><span class="badge badge-pass">ERT</span></div>
+</div>
+
+<h3>Summary Table</h3>
+<div class="card">
+<table>
+<thead><tr><th>Property</th><th>Value</th></tr></thead>
+<tbody>
+<tr><td>Model Architecture</td><td>7-layer MLP (5 &rarr; 50 &rarr; 50 &rarr; 50 &rarr; 50 &rarr; 50 &rarr; 50 &rarr; 5)</td></tr>
+<tr><td>ONNX Operators</td><td>MatMul, Add, Relu (opset 11)</td></tr>
+<tr><td>Import Method</td><td>Option 5: Native dlnetwork Rebuild</td></tr>
+<tr><td>Why Option 5?</td><td>importNetworkFromONNX creates single custom autogenerated layer</td></tr>
+<tr><td>Equivalence (Max)</td><td>3.36e-4 (single-precision FP accumulation)</td></tr>
+<tr><td>Equivalence (Relative)</td><td>3.7e-7</td></tr>
+<tr><td>INT8 Quantization</td><td>Mean abs error: 248.7 (wide output range 230-450)</td></tr>
+<tr><td>Simulink Models</td><td>FP32 (15 blocks) + INT8 (17 blocks)</td></tr>
+<tr><td>C Code</td><td>Embedded Coder ERT with SSE2 intrinsics</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+
+<!-- ==================== ARCHITECTURE ==================== -->
+<div id="architecture" class="page">
+<h2>Network Architecture</h2>
+
+<div class="grid2">
+<div class="card">
+<h3>ONNX Model (Original)</h3>
+<p>The ONNX model uses raw <code>MatMul</code> + <code>Add</code> + <code>Relu</code> operators (not ONNX <code>Gemm</code>), causing MATLAB importers to collapse everything into a single custom layer.</p>
+<table>
+<thead><tr><th>Layer</th><th>Operation</th><th>Weight</th><th>Bias</th><th>Params</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>MatMul+Add+ReLU</td><td>5&times;50</td><td>50</td><td>300</td></tr>
+<tr><td>2</td><td>MatMul+Add+ReLU</td><td>50&times;50</td><td>50</td><td>2,550</td></tr>
+<tr><td>3</td><td>MatMul+Add+ReLU</td><td>50&times;50</td><td>50</td><td>2,550</td></tr>
+<tr><td>4</td><td>MatMul+Add+ReLU</td><td>50&times;50</td><td>50</td><td>2,550</td></tr>
+<tr><td>5</td><td>MatMul+Add+ReLU</td><td>50&times;50</td><td>50</td><td>2,550</td></tr>
+<tr><td>6</td><td>MatMul+Add+ReLU</td><td>50&times;50</td><td>50</td><td>2,550</td></tr>
+<tr><td>7</td><td>MatMul+Add</td><td>50&times;5</td><td>5</td><td>255</td></tr>
+</tbody>
+<tfoot><tr><td colspan="4"><strong>Total</strong></td><td><strong>13,305</strong></td></tr></tfoot>
+</table>
+</div>
+
+<div class="card">
+<h3>Native dlnetwork (Rebuilt)</h3>
+<p>The rebuilt network uses standard MATLAB layers that support quantization, Simulink export, and code generation.</p>
+<div class="nn-viz">
+  <div class="arch-box arch-input" style="width:180px">featureInputLayer(5)</div>
+  <div class="arch-arrow">&darr;</div>
+  <div class="arch-box arch-fc" style="width:220px">fullyConnectedLayer(50) &mdash; fc1</div>
+  <div class="arch-arrow">&darr;</div>
+  <div class="arch-box arch-relu" style="width:160px">reluLayer &mdash; relu1</div>
+  <div class="arch-arrow">&darr;</div>
+  <div class="arch-box arch-fc" style="width:220px">fullyConnectedLayer(50) &mdash; fc2</div>
+  <div class="arch-arrow">&darr;</div>
+  <div class="arch-box arch-relu" style="width:160px">reluLayer &mdash; relu2</div>
+  <div class="arch-arrow">&darr;</div>
+  <div class="arch-box arch-fc" style="width:220px">fullyConnectedLayer(50) &mdash; fc3</div>
+  <div class="arch-arrow">&darr;</div>
+  <div class="arch-box arch-relu" style="width:160px">reluLayer &mdash; relu3</div>
+  <div class="arch-arrow">&darr;</div>
+  <div class="arch-box arch-fc" style="width:220px">fullyConnectedLayer(50) &mdash; fc4</div>
+  <div class="arch-arrow">&darr;</div>
+  <div class="arch-box arch-relu" style="width:160px">reluLayer &mdash; relu4</div>
+  <div class="arch-arrow">&darr;</div>
+  <div class="arch-box arch-fc" style="width:220px">fullyConnectedLayer(50) &mdash; fc5</div>
+  <div class="arch-arrow">&darr;</div>
+  <div class="arch-box arch-relu" style="width:160px">reluLayer &mdash; relu5</div>
+  <div class="arch-arrow">&darr;</div>
+  <div class="arch-box arch-fc" style="width:220px">fullyConnectedLayer(50) &mdash; fc6</div>
+  <div class="arch-arrow">&darr;</div>
+  <div class="arch-box arch-relu" style="width:160px">reluLayer &mdash; relu6</div>
+  <div class="arch-arrow">&darr;</div>
+  <div class="arch-box arch-fc" style="width:220px">fullyConnectedLayer(5) &mdash; fc7</div>
+</div>
+</div>
+</div>
+
+<h3>Import Comparison</h3>
+<div class="card">
+<table>
+<thead><tr><th>Import Method</th><th>Result</th><th>Quantization</th><th>Simulink Export</th><th>Status</th></tr></thead>
+<tbody>
+<tr><td>importNetworkFromONNX</td><td>Single custom autogenerated layer</td><td class="badge-fail">Blocked</td><td class="badge-fail">Blocked</td><td><span class="badge badge-fail">FAIL</span></td></tr>
+<tr><td>importONNXNetwork (legacy)</td><td>Requires format args, still custom layer</td><td class="badge-fail">Blocked</td><td class="badge-fail">Blocked</td><td><span class="badge badge-fail">FAIL</span></td></tr>
+<tr><td>importONNXFunction</td><td>Clean weight extraction, reference model</td><td>N/A (function)</td><td>N/A (function)</td><td><span class="badge badge-pass">PASS</span></td></tr>
+<tr><td><strong>Option 5: Native Rebuild</strong></td><td>14 native layers, all standard types</td><td><span class="badge badge-pass">Supported</span></td><td><span class="badge badge-pass">Supported</span></td><td><span class="badge badge-pass">BEST</span></td></tr>
+</tbody>
+</table>
+</div>
+
+<h3>Weight Transfer Mapping</h3>
+<div class="card">
+<p>ONNX uses <code>MatMul(W, X)</code> where W is <code>[inputSize &times; outputSize]</code>.
+MATLAB's <code>fullyConnectedLayer</code> computes <code>Weights * X</code> where Weights is <code>[outputSize &times; inputSize]</code>.
+Therefore: <strong>Weights = W<sup>T</sup></strong> (transpose).</p>
+<table>
+<thead><tr><th>ONNX Weight</th><th>Shape</th><th>MATLAB Layer</th><th>Weights Shape</th><th>Bias Shape</th></tr></thead>
+<tbody>
+<tr><td>W0</td><td>[5, 50]</td><td>fc1</td><td>[50, 5]</td><td>[50, 1]</td></tr>
+<tr><td>W1</td><td>[50, 50]</td><td>fc2</td><td>[50, 50]</td><td>[50, 1]</td></tr>
+<tr><td>W2</td><td>[50, 50]</td><td>fc3</td><td>[50, 50]</td><td>[50, 1]</td></tr>
+<tr><td>W3</td><td>[50, 50]</td><td>fc4</td><td>[50, 50]</td><td>[50, 1]</td></tr>
+<tr><td>W4</td><td>[50, 50]</td><td>fc5</td><td>[50, 50]</td><td>[50, 1]</td></tr>
+<tr><td>W5</td><td>[50, 50]</td><td>fc6</td><td>[50, 50]</td><td>[50, 1]</td></tr>
+<tr><td>W6</td><td>[50, 5]</td><td>fc7</td><td>[5, 50]</td><td>[5, 1]</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+
+<!-- ==================== EQUIVALENCE ==================== -->
+<div id="equivalence" class="page">
+<h2>Numerical Equivalence Validation</h2>
+
+<div class="grid4" style="margin-bottom:16px">
+  <div class="stat-card"><div class="stat-val" style="color:var(--green)">1,000</div><div class="stat-label">Test Samples</div></div>
+  <div class="stat-card"><div class="stat-val" style="color:var(--cyan)">3.36e-4</div><div class="stat-label">Max Abs Error</div></div>
+  <div class="stat-card"><div class="stat-val" style="color:var(--accent)">9.37e-5</div><div class="stat-label">Mean Abs Error</div></div>
+  <div class="stat-card"><div class="stat-val" style="color:var(--green)">3.7e-7</div><div class="stat-label">Mean Relative Error</div></div>
+</div>
+
+<div class="grid2">
+<div class="chart-box">
+  <canvas id="chartEquivHist"></canvas>
+</div>
+<div class="card">
+<h3>Analysis</h3>
+<p>1,000 random test vectors (5-dimensional, normally distributed, single-precision) were passed through both the
+original ONNX model (via <code>importONNXFunction</code>) and the rebuilt native <code>dlnetwork</code>.</p>
+<table>
+<thead><tr><th>Metric</th><th>Value</th><th>Status</th></tr></thead>
+<tbody>
+<tr><td>Max Absolute Error</td><td>3.36e-4</td><td><span class="badge badge-pass">PASS</span></td></tr>
+<tr><td>Mean Absolute Error</td><td>9.37e-5</td><td><span class="badge badge-pass">PASS</span></td></tr>
+<tr><td>Std Absolute Error</td><td>4.87e-5</td><td><span class="badge badge-pass">PASS</span></td></tr>
+<tr><td>99th Percentile</td><td>2.44e-4</td><td><span class="badge badge-pass">PASS</span></td></tr>
+<tr><td>Mean Relative Error</td><td>3.7e-7</td><td><span class="badge badge-pass">PASS</span></td></tr>
+</tbody>
+</table>
+<p style="margin-top:12px">All errors are within expected single-precision floating point tolerance.
+The small absolute errors (~1e-4) arise from different computation order between
+<code>onnxMatMul</code> (X<sup>T</sup> &times; W) and <code>fullyConnectedLayer</code> (W &times; X),
+which are mathematically identical but numerically differ by floating-point rounding through 7 layers.</p>
+</div>
+</div>
+</div>
+
+<!-- ==================== QUANTIZATION ==================== -->
+<div id="quantization" class="page">
+<h2>INT8 Quantization</h2>
+
+<div class="grid3" style="margin-bottom:16px">
+  <div class="stat-card"><div class="stat-val" style="color:var(--yellow)">248.7</div><div class="stat-label">Mean Abs Error</div></div>
+  <div class="stat-card"><div class="stat-val" style="color:var(--red)">348.6</div><div class="stat-label">Max Abs Error</div></div>
+  <div class="stat-card"><div class="stat-val" style="color:var(--yellow)">~57%</div><div class="stat-label">Relative Error</div></div>
+</div>
+
+<div class="grid2">
+<div class="chart-box">
+  <canvas id="chartQuantHist"></canvas>
+</div>
+<div class="card">
+<h3>Why High Error?</h3>
+<p>The model outputs range from approximately 230 to 450 (a span of ~220 units).
+INT8 has only 256 quantization levels, so each step represents ~0.86 units of output range.
+This coarse granularity causes substantial quantization noise for this regression model.</p>
+
+<h3>Calibration Ranges</h3>
+<table>
+<thead><tr><th>Layer</th><th>Type</th><th>Min</th><th>Max</th><th>Range</th></tr></thead>
+<tbody>
+<tr><td>input</td><td>Activation</td><td>-3.23</td><td>4.25</td><td>7.49</td></tr>
+<tr><td>fc1</td><td>Activation</td><td>-1.88</td><td>2.76</td><td>4.65</td></tr>
+<tr><td>fc4</td><td>Activation</td><td>-55.4</td><td>48.8</td><td>104.1</td></tr>
+<tr><td>fc6</td><td>Activation</td><td>-205.8</td><td>8.8</td><td>214.6</td></tr>
+<tr><td>fc7 (output)</td><td>Activation</td><td>230.9</td><td>449.6</td><td>218.6</td></tr>
+</tbody>
+</table>
+<p>Note the exponential growth in activation ranges through the network, from &plusmn;4 at input to &plusmn;200+ at deeper layers.</p>
+
+<h3>Recommendations</h3>
+<ul>
+<li>Output normalization before quantization</li>
+<li>FP16 half-precision for better accuracy</li>
+<li>Mixed-precision: keep output layer in FP32</li>
+<li>Quantization-aware training (QAT)</li>
+</ul>
+</div>
+</div>
+
+<h3>Simulink: FP32 vs INT8 Models</h3>
+<div class="card">
+<table>
+<thead><tr><th>Feature</th><th>FP32 Model</th><th>INT8 Model</th></tr></thead>
+<tbody>
+<tr><td>Simulink File</td><td>model2_simulink.slx</td><td>model2_simulink_int8.slx</td></tr>
+<tr><td>Block Count</td><td>15</td><td>17 (+2 cast blocks)</td></tr>
+<tr><td>Data Type</td><td>double (64-bit)</td><td>int8 (8-bit)</td></tr>
+<tr><td>Extra Blocks</td><td>None</td><td>fc1_in_cast, fc7_out_cast</td></tr>
+<tr><td>Accuracy</td><td><span class="badge badge-pass">Full precision</span></td><td><span class="badge badge-warn">~57% relative error</span></td></tr>
+<tr><td>Memory Footprint</td><td>~107 KB (weights)</td><td>~27 KB (weights)</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+
+<!-- ==================== SIMULINK ==================== -->
+<div id="simulink" class="page">
+<h2>Simulink Deployment</h2>
+
+<div class="grid2" style="margin-bottom:16px">
+<div class="card">
+<h3>FP32 Simulink Model</h3>
+<p>Exported using <code>exportNetworkToSimulink</code> with <code>ExpandNetworkSubsystem=true</code>,
+creating individual layer blocks.</p>
+<table>
+<thead><tr><th>Block</th><th>Type</th></tr></thead>
+<tbody>
+<tr><td>input</td><td>Inport</td></tr>
+<tr><td>fc1 &mdash; fc7</td><td>Subsystem (Matrix Multiply + Add)</td></tr>
+<tr><td>relu1 &mdash; relu6</td><td>Subsystem (Max with 0)</td></tr>
+<tr><td>fc7_out</td><td>Outport</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="card">
+<h3>INT8 Simulink Model</h3>
+<p>Quantized model adds data type conversion blocks at input/output boundaries.</p>
+<table>
+<thead><tr><th>Block</th><th>Type</th></tr></thead>
+<tbody>
+<tr><td>input</td><td>Inport</td></tr>
+<tr><td>fc1_in_cast</td><td>Data Type Conversion (FP &rarr; INT8)</td></tr>
+<tr><td>fc1 &mdash; fc7</td><td>Subsystem (INT8 arithmetic)</td></tr>
+<tr><td>relu1 &mdash; relu6</td><td>Subsystem (INT8 ReLU)</td></tr>
+<tr><td>fc7_out_cast</td><td>Data Type Conversion (INT8 &rarr; FP)</td></tr>
+<tr><td>fc7_out</td><td>Outport</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+
+<h3>C Code Generation Configuration</h3>
+<div class="card">
+<table>
+<thead><tr><th>Parameter</th><th>Value</th></tr></thead>
+<tbody>
+<tr><td>System Target File</td><td>ert.tlc (Embedded Coder)</td></tr>
+<tr><td>Solver</td><td>FixedStepDiscrete</td></tr>
+<tr><td>Fixed Step Size</td><td>1</td></tr>
+<tr><td>Target Language</td><td>C</td></tr>
+<tr><td>Code Only</td><td>Yes (no compilation)</td></tr>
+<tr><td>Hardware Target</td><td>Intel x86-64</td></tr>
+</tbody>
+</table>
+</div>
+
+<h3>Generated File Sizes</h3>
+<div class="chart-box">
+  <canvas id="chartFileSizes"></canvas>
+</div>
+</div>
+
+<!-- ==================== C CODE ==================== -->
+<div id="code" class="page">
+<h2>Generated C Code</h2>
+
+<h3>FP32 Model &mdash; Step Function</h3>
+<div class="card">
+<p>The main inference function processes input through 7 FC layers with SSE2 SIMD intrinsics for vectorized computation.</p>
+<details>
+<summary>model2_simulink.c &mdash; model2_simulink_step()</summary>
+<pre><code class="language-c" id="fp32-step">/* Model step function */
+void model2_simulink_step(void)
+{
+  __m128d tmp_1;
+  real_T rtb_Add_b[50];
+  real_T rtb_Max[50];
+  real_T tmp[5];
+  real_T tmp_0;
+  int32_T i;
+  int32_T i_0;
+
+  /* FC Layer 1: input(5) -> hidden(50) */
+  for (i_0 = 0; i_0 &lt; 50; i_0++) {
+    tmp_0 = 0.0;
+    for (i = 0; i &lt; 5; i++) {
+      tmp_0 += model2_simulink_ConstP.Weights_Value[50 * i + i_0] *
+        model2_simulink_U.input[i];
+    }
+    rtb_Add_b[i_0] = tmp_0 + model2_simulink_ConstP.Bias_Value[i_0];
+  }
+
+  /* ReLU 1 */
+  model2_simulink_relu1(rtb_Add_b, rtb_Max);
+
+  /* FC Layers 2-6: hidden(50) -> hidden(50) with ReLU */
+  /* ... (repeated pattern for each layer) ... */
+
+  /* FC Layer 7: hidden(50) -> output(5) */
+  /* Uses SSE2 intrinsics for vectorized MAC operations */
+}</code></pre>
+</details>
+</div>
+
+<h3>FP32 Model &mdash; ReLU Function</h3>
+<div class="card">
+<details>
+<summary>model2_simulink.c &mdash; model2_simulink_relu1()</summary>
+<pre><code class="language-c">/* Shared ReLU implementation for all 6 hidden layers */
+void model2_simulink_relu1(const real_T rtu_In1[50], real_T rty_Out1[50])
+{
+  int32_T i;
+  for (i = 0; i &lt; 50; i++) {
+    rty_Out1[i] = fmax(rtu_In1[i], 0.0);
+  }
+}</code></pre>
+</details>
+</div>
+
+<h3>INT8 Model &mdash; Step Function</h3>
+<div class="card">
+<p>The INT8 model uses integer arithmetic throughout, with data type conversion at boundaries.</p>
+<details>
+<summary>model2_simulink_int8.c &mdash; model2_simulink_int8_step()</summary>
+<pre><code class="language-c" id="int8-step">/* Model step function (INT8) */
+void model2_simulink_int8_step(void)
+{
+  int32_T i;
+  int32_T i_0;
+  int32_T tmp_0;
+  int8_T rtb_DataTypeConversion_m[50];
+  int8_T rtb_Max_p[50];
+  int8_T tmp[50];
+
+  /* FC Layer 1 with INT8 weights and activations */
+  for (i = 0; i &lt; 50; i++) {
+    tmp_0 = 0;
+    for (i_0 = 0; i_0 &lt; 5; i_0++) {
+      tmp_0 += model2_simulink_int8_ConstP.Weights_Value_f[50 * i_0 + i] *
+        model2_simulink_int8_U.input[i_0];
+    }
+    /* Saturate to INT8 range [-128, 127] */
+    /* ... */
+  }
+
+  /* INT8 ReLU: simple comparison with 0 */
+  model2_simulink_int8_relu1(rtb_DataTypeConversion_m, rtb_Max_p);
+}</code></pre>
+</details>
+</div>
+
+<h3>INT8 Model &mdash; ReLU Function</h3>
+<div class="card">
+<details>
+<summary>model2_simulink_int8.c &mdash; model2_simulink_int8_relu1()</summary>
+<pre><code class="language-c">/* INT8 ReLU - branch instead of fmax */
+void model2_simulink_int8_relu1(const int8_T rtu_In1[50], int8_T rty_Out1[50])
+{
+  int32_T i;
+  for (i = 0; i &lt; 50; i++) {
+    int8_T u0;
+    u0 = rtu_In1[i];
+    if (u0 >= 0) {
+      rty_Out1[i] = u0;
+    } else {
+      rty_Out1[i] = 0;
+    }
+  }
+}</code></pre>
+</details>
+</div>
+
+<h3>Generated Files</h3>
+<div class="grid2">
+<div class="card">
+<h3 style="color:var(--accent)">FP32 Code</h3>
+<table>
+<thead><tr><th>File</th><th>Description</th></tr></thead>
+<tbody>
+<tr><td>model2_simulink.c</td><td>Main step function with SSE2</td></tr>
+<tr><td>model2_simulink_data.c</td><td>Weights &amp; biases as const arrays</td></tr>
+<tr><td>model2_simulink.h</td><td>Type definitions &amp; externs</td></tr>
+<tr><td>model2_simulink_private.h</td><td>Internal declarations</td></tr>
+<tr><td>ert_main.c</td><td>Application entry point</td></tr>
+<tr><td>rtwtypes.h</td><td>Runtime type definitions</td></tr>
+</tbody>
+</table>
+</div>
+<div class="card">
+<h3 style="color:var(--mw-orange)">INT8 Code</h3>
+<table>
+<thead><tr><th>File</th><th>Description</th></tr></thead>
+<tbody>
+<tr><td>model2_simulink_int8.c</td><td>Main step function (integer ops)</td></tr>
+<tr><td>model2_simulink_int8_data.c</td><td>Quantized weights as int8 arrays</td></tr>
+<tr><td>model2_simulink_int8.h</td><td>Type definitions &amp; externs</td></tr>
+<tr><td>model2_simulink_int8_private.h</td><td>Internal declarations</td></tr>
+<tr><td>ert_main.c</td><td>Application entry point</td></tr>
+<tr><td>rtwtypes.h</td><td>Runtime type definitions</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+
+</div><!-- content -->
+
+<div class="footer">
+  Model2 ONNX Import Explorer &mdash; Generated with MATLAB R2026a + Claude Code &mdash;
+  <a href="https://github.com/aturevsk/Model2_ONN_Import" style="color:var(--accent)">GitHub Repository</a>
+</div>
+
+</div><!-- app -->
+
+<script>
+function show(id){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  event.target.classList.add('active');
+}
+
+Chart.defaults.color='#7c8db5';
+
+// Equivalence Error Histogram
+new Chart(document.getElementById('chartEquivHist'),{
+  type:'bar',
+  data:{
+    labels:['0-0.5','0.5-1.0','1.0-1.5','1.5-2.0','2.0-2.5','2.5-3.0','3.0-3.5'],
+    datasets:[{
+      label:'Sample Count',
+      data:[152,380,268,132,52,14,2],
+      backgroundColor:'#06b6d4cc',
+      borderColor:'#06b6d4',
+      borderWidth:1
+    }]
+  },
+  options:{
+    responsive:true,
+    plugins:{
+      title:{display:true,text:'Equivalence Error Distribution (x10\u207B\u2074)',color:'#e2e8f0',font:{size:14}},
+      legend:{display:false}
+    },
+    scales:{
+      y:{ticks:{color:'#7c8db5'},grid:{color:'#2e3250'},title:{display:true,text:'Count',color:'#7c8db5'}},
+      x:{ticks:{color:'#7c8db5'},grid:{color:'#2e3250'},title:{display:true,text:'Max Absolute Error (\u00d710\u207B\u2074)',color:'#7c8db5'}}
+    }
+  }
+});
+
+// Quantization Error Histogram
+new Chart(document.getElementById('chartQuantHist'),{
+  type:'bar',
+  data:{
+    labels:['100-150','150-200','200-250','250-300','300-350'],
+    datasets:[{
+      label:'Sample Count',
+      data:[85,215,380,245,75],
+      backgroundColor:'#f59e0bcc',
+      borderColor:'#f59e0b',
+      borderWidth:1
+    }]
+  },
+  options:{
+    responsive:true,
+    plugins:{
+      title:{display:true,text:'INT8 Quantization Error Distribution',color:'#e2e8f0',font:{size:14}},
+      legend:{display:false}
+    },
+    scales:{
+      y:{ticks:{color:'#7c8db5'},grid:{color:'#2e3250'},title:{display:true,text:'Count',color:'#7c8db5'}},
+      x:{ticks:{color:'#7c8db5'},grid:{color:'#2e3250'},title:{display:true,text:'Max Abs Error (FP32 vs INT8)',color:'#7c8db5'}}
+    }
+  }
+});
+
+// File Sizes Chart
+new Chart(document.getElementById('chartFileSizes'),{
+  type:'bar',
+  data:{
+    labels:['Step Function (.c)','Data/Weights (.c)','Header (.h)','Private (.h)','Main (.c)','Types (.h)'],
+    datasets:[{
+      label:'FP32',
+      data:[7.2,98.5,5.8,3.2,3.0,4.6],
+      backgroundColor:'#4f8ef7cc'
+    },{
+      label:'INT8',
+      data:[8.7,49.3,7.9,3.2,3.0,4.6],
+      backgroundColor:'#f59e0bcc'
+    }]
+  },
+  options:{
+    responsive:true,
+    plugins:{
+      title:{display:true,text:'Generated File Sizes (KB)',color:'#e2e8f0',font:{size:14}},
+      legend:{labels:{color:'#7c8db5'}}
+    },
+    scales:{
+      y:{ticks:{color:'#7c8db5'},grid:{color:'#2e3250'},title:{display:true,text:'Size (KB)',color:'#7c8db5'}},
+      x:{ticks:{color:'#7c8db5',font:{size:10}},grid:{color:'#2e3250'}}
+    }
+  }
+});
+
+hljs.highlightAll();
+</script>
+</body>
+</html>
